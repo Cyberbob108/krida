@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --mitraa-primary: #514AD7;
+  --mitraa-violet: #6C63FF;
+  --mitraa-glow: #737AFF;
+  --mitraa-soft: #9095FF;
+  --mitraa-tint: #EDEBFF;
+  --mitraa-surface: #F6F7FB;
+  --mitraa-cosmos: #010028;
+  --mitraa-dark: #06002C;
+  --mitraa-nebula: #0E0036;
+  --mitraa-ink: #1A1A2E;
+  --mitraa-muted: #6B6B75;
+}
+
+body {
+  font-family: 'Inter', 'Roboto', system-ui, sans-serif;
+}
+
+.mitraa-gradient-btn {
+  background: linear-gradient(90deg, #6C63FF, #514AD7);
+  transition: transform 0.15s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.mitraa-gradient-btn:hover:not(:disabled) {
+  box-shadow: 0 12px 30px -4px rgba(81, 74, 215, 0.42);
+  transform: translateY(-1px);
+}
+
+.mitraa-gradient-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.mitraa-cosmos-bg {
+  background: radial-gradient(circle at 20% 20%, rgba(115, 122, 255, 0.22), transparent 45%),
+    radial-gradient(circle at 80% 15%, rgba(108, 99, 255, 0.18), transparent 40%),
+    linear-gradient(180deg, #010028 0%, #06002C 28%, #080031 60%, #0E0036 100%);
+}

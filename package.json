@@ -1,0 +1,25 @@
+{
+  "name": "mymitraa-live-quiz",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MY MiTRAA Live Quiz - Secure Interactive Event Quiz Platform",
+  "license": "MIT",
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "build:shared": "npm --workspace=packages/shared run build",
+    "build:api": "npm --workspace=apps/api run build",
+    "build:web": "npm --workspace=apps/web run build",
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "dev:api": "npm --workspace=apps/api run start:dev",
+    "dev:web": "npm --workspace=apps/web run dev",
+    "test:shared": "npm --workspace=packages/shared test",
+    "test:api": "npm --workspace=apps/api test",
+    "test:web": "npm --workspace=apps/web test",
+    "test": "npm run test:shared && npm run test:api && npm run test:web",
+    "load-test": "node scripts/load-test.mjs"
+  }
+}
