@@ -46,9 +46,21 @@ export class EventsService {
     throw new Error('Failed to generate unique event PIN.');
   }
 
+  private resolveJoinBaseUrl(requestBaseUrl?: string): string {
+    const config = loadConfig();
+    if (config.publicJoinBaseUrl && config.publicJoinBaseUrl !== 'auto') {
+      return config.publicJoinBaseUrl.replace(/\/+$/, '');
+    }
+    if (requestBaseUrl) {
+      return requestBaseUrl.replace(/\/+$/, '');
+    }
+    return config.appUrl.replace(/\/+$/, '');
+  }
+
   async createEvent(
     user: AdminUserPayload,
     input: { quizId: string; title?: string },
+    requestBaseUrl?: string,
   ) {
     const quiz = await this.quizzesService.getQuizWithQuestions(input.quizId, user);
     if (quiz.questions.length === 0) {
@@ -92,7 +104,7 @@ export class EventsService {
       metadata: { quizId: quiz.id },
     });
 
-    const config = loadConfig();
+    const joinBaseUrl = this.resolveJoinBaseUrl(requestBaseUrl);
     return {
       sessionId,
       quizId: quiz.id,
@@ -100,7 +112,7 @@ export class EventsService {
       joinPin,
       status: 'LOBBY' as EventStatus,
       projectorToken,
-      joinUrl: `${config.publicJoinBaseUrl}/join?pin=${joinPin}`,
+      joinUrl: `${joinBaseUrl}/join?pin=${joinPin}`,
       projectorUrl: `/projector/${sessionId}?token=${projectorToken}`,
       totalQuestions: quiz.questions.length,
     };
@@ -150,7 +162,7 @@ export class EventsService {
     }));
   }
 
-  async getEventForHost(user: AdminUserPayload, sessionId: string) {
+  async getEventForHost(user: AdminUserPayload, sessionId: string, requestBaseUrl?: string) {
     const res = await this.db.query<{
       id: string;
       quiz_id: string;
@@ -186,14 +198,14 @@ export class EventsService {
 
     const liveState = await this.redis.getEventState(sessionId);
     const top5 = await this.redis.getTopLeaderboard(sessionId, 5);
-    const config = loadConfig();
+    const joinBaseUrl = this.resolveJoinBaseUrl(requestBaseUrl);
 
     return {
       sessionId: row.id,
       quizId: row.quiz_id,
       title: row.title,
       joinPin: row.join_pin,
-      joinUrl: `${config.publicJoinBaseUrl}/join?pin=${row.join_pin}`,
+      joinUrl: `${joinBaseUrl}/join?pin=${row.join_pin}`,
       status: liveState?.status || row.status,
       phase: liveState?.phase || (row.status === 'ENDED' ? 'PODIUM' : 'IDLE'),
       currentQuestionIndex: liveState?.currentQuestionIndex ?? row.current_question_index,
@@ -319,7 +331,7 @@ export class EventsService {
     return crypto.timingSafeEqual(candidate, expected);
   }
 
-  async getProjectorSnapshot(sessionId: string, projectorToken: string) {
+  async getProjectorSnapshot(sessionId: string, projectorToken: string, requestBaseUrl?: string) {
     const valid = await this.verifyProjectorToken(sessionId, projectorToken);
     if (!valid) throw new UnauthorizedException('Invalid projector access token.');
 
@@ -339,13 +351,13 @@ export class EventsService {
 
     const liveState = await this.redis.getEventState(sessionId);
     const top5 = await this.redis.getTopLeaderboard(sessionId, 5);
-    const config = loadConfig();
+    const joinBaseUrl = this.resolveJoinBaseUrl(requestBaseUrl);
 
     return {
       sessionId: session.id,
       title: session.title,
       joinPin: session.join_pin,
-      joinUrl: `${config.publicJoinBaseUrl}/join?pin=${session.join_pin}`,
+      joinUrl: `${joinBaseUrl}/join?pin=${session.join_pin}`,
       status: liveState?.status || session.status,
       phase: liveState?.phase || (session.status === 'ENDED' ? 'PODIUM' : 'IDLE'),
       participantCount: participantsRes.rows.length,

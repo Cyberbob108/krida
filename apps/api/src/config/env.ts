@@ -10,7 +10,7 @@ export interface AppConfig {
   redisUrl: string;
   jwtSecret: string;
   jwtExpiresIn: string;
-  cookieSecure: boolean;
+  cookieSecure: boolean | 'auto';
   adminBootstrapEmail?: string;
   adminBootstrapPassword?: string;
   adminBootstrapName: string;
@@ -49,11 +49,15 @@ export function loadConfig(): AppConfig {
     .map((o) => o.trim())
     .filter(Boolean);
 
+  const cookieSecureRaw = (process.env.COOKIE_SECURE || 'auto').toLowerCase();
+  const cookieSecure: boolean | 'auto' =
+    cookieSecureRaw === 'true' ? true : cookieSecureRaw === 'false' ? false : 'auto';
+
   return {
     nodeEnv,
     port: Number(process.env.PORT || 4000),
     appUrl: process.env.APP_URL || 'http://localhost:5173',
-    publicJoinBaseUrl: process.env.PUBLIC_JOIN_BASE_URL || process.env.APP_URL || 'http://localhost:5173',
+    publicJoinBaseUrl: process.env.PUBLIC_JOIN_BASE_URL || 'auto',
     corsOrigins,
     dbDriver,
     databaseUrl,
@@ -61,7 +65,7 @@ export function loadConfig(): AppConfig {
     redisUrl,
     jwtSecret,
     jwtExpiresIn: process.env.JWT_EXPIRES_IN || '8h',
-    cookieSecure: process.env.COOKIE_SECURE === 'true' || nodeEnv === 'production',
+    cookieSecure,
     adminBootstrapEmail: process.env.ADMIN_BOOTSTRAP_EMAIL,
     adminBootstrapPassword: process.env.ADMIN_BOOTSTRAP_PASSWORD,
     adminBootstrapName: process.env.ADMIN_BOOTSTRAP_NAME || 'Event Host Admin',

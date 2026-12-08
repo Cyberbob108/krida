@@ -53,15 +53,18 @@ export class AuthController {
   @Throttle({ default: { limit: 15, ttl: 60_000 } })
   async login(
     @Body() dto: LoginDto,
+    @Req() req: AuthenticatedRequest,
     @Res({ passthrough: true }) res: Response,
   ) {
     const { token, user } = await this.authService.login(dto.email, dto.password);
     const config = loadConfig();
+    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    const secure = config.cookieSecure === 'auto' ? isHttps : config.cookieSecure;
 
     res.cookie(ADMIN_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: config.cookieSecure,
+      secure,
       maxAge: 8 * 60 * 60 * 1000,
       path: '/',
     });

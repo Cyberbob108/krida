@@ -158,6 +158,8 @@ describe('API Integration, Auth, RBAC & Security Tests', () => {
     const evRes = await request(app.getHttpServer())
       .post('/api/events')
       .set('Cookie', hostCookie)
+      .set('Host', '103.105.178.192:4000')
+      .set('X-Forwarded-Proto', 'https')
       .send({ quizId })
       .expect(201);
 
@@ -166,6 +168,7 @@ describe('API Integration, Auth, RBAC & Security Tests', () => {
     projectorToken = evRes.body.projectorToken;
     expect(joinPin).toMatch(/^\d{6}$/);
     expect(projectorToken.length).toBeGreaterThan(20);
+    expect(evRes.body.joinUrl).toBe(`https://103.105.178.192:4000/join?pin=${joinPin}`);
 
     // Projector endpoint rejects wrong token
     await request(app.getHttpServer())

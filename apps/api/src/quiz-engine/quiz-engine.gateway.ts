@@ -43,15 +43,26 @@ function parseCookies(header?: string): Record<string, string> {
 }
 
 @WebSocketGateway({
-  cors: {
-    origin: (origin, cb) => {
-      if (!origin) return cb(null, true);
-      const allowed = loadConfig().corsOrigins;
-      if (allowed.includes('*') || allowed.includes(origin)) {
-        return cb(null, true);
+  allowRequest: (req, callback) => {
+    const origin = req.headers.origin;
+    if (!origin) return callback(null, true);
+    const allowed = loadConfig().corsOrigins;
+    if (allowed.includes('*') || allowed.includes(origin)) {
+      return callback(null, true);
+    }
+    try {
+      const originHost = new URL(origin).host;
+      const reqHost = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() || req.headers.host;
+      if (reqHost && originHost === reqHost) {
+        return callback(null, true);
       }
-      return cb(new Error('Origin not allowed by WebSocket CORS policy'), false);
-    },
+    } catch {
+      // ignore invalid origin URL
+    }
+    return callback('Origin not allowed by WebSocket CORS policy', false);
+  },
+  cors: {
+    origin: true,
     credentials: true,
   },
 })

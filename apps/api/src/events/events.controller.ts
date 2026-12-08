@@ -14,9 +14,17 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import { AuthenticatedRequest, JwtAuthGuard, Roles } from '../auth/auth.guard';
 import { EventsService } from './events.service';
+
+function extractRequestBaseUrl(req: Request): string | undefined {
+  const protoHeader = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim();
+  const proto = protoHeader === 'https' || req.secure ? 'https' : 'http';
+  const hostHeader = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() || req.headers.host;
+  if (!hostHeader || /[\r\n\s/\\]/.test(hostHeader)) return undefined;
+  return `${proto}://${hostHeader}`;
+}
 
 class CreateEventDto {
   @IsUUID()
@@ -48,7 +56,7 @@ export class EventsController {
   @UseGuards(JwtAuthGuard)
   @Roles('SUPER_ADMIN', 'HOST')
   createEvent(@Req() req: AuthenticatedRequest, @Body() dto: CreateEventDto) {
-    return this.eventsService.createEvent(req.user!, dto);
+    return this.eventsService.createEvent(req.user!, dto, extractRequestBaseUrl(req));
   }
 
   @Get('events')
@@ -62,7 +70,7 @@ export class EventsController {
   @UseGuards(JwtAuthGuard)
   @Roles('SUPER_ADMIN', 'HOST')
   getEvent(@Req() req: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
-    return this.eventsService.getEventForHost(req.user!, id);
+    return this.eventsService.getEventForHost(req.user!, id, extractRequestBaseUrl(req));
   }
 
   @Post('events/:id/projector-token')
@@ -111,9 +119,10 @@ export class EventsController {
 
   @Get('public/projector/:id')
   getProjectorSnapshot(
+    @Req() req: Request,
     @Param('id', ParseUUIDPipe) id: string,
     @Query('token') token: string,
   ) {
-    return this.eventsService.getProjectorSnapshot(id, token);
+    return this.eventsService.getProjectorSnapshot(id, token, extractRequestBaseUrl(req));
   }
 }
