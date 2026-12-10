@@ -6,9 +6,11 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-mitraa_quiz}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME_POSTGRES_SUPERUSER}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-CHANGE_ME_STRONG_DB_PASSWORD}
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./db/init-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
+      - ./db/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+      - ./db/migrations:/docker-entrypoint-initdb.d/migrations:ro
     networks:
       - backend_net
     healthcheck:

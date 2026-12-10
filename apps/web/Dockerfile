@@ -14,6 +14,7 @@ COPY apps/web apps/web
 RUN npm run build --workspace=packages/shared && npm run build --workspace=apps/web
 
 FROM nginx:1.27-alpine AS runner
+COPY apps/web/nginx-spa.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
