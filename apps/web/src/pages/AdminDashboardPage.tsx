@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Download,
   Edit3,
   Eye,
+  FileSpreadsheet,
   LogOut,
   Play,
   Plus,
@@ -55,6 +57,10 @@ export const AdminDashboardPage: React.FC = () => {
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [selectedQuiz, setSelectedQuiz] = useState<QuizDetail | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkText, setBulkText] = useState('');
+  const [bulkLoading, setBulkLoading] = useState(false);
+  const [bulkError, setBulkError] = useState('');
   const [error, setError] = useState('');
 
   // Create/Edit Quiz form
@@ -242,6 +248,101 @@ export const AdminDashboardPage: React.FC = () => {
   const handleLogout = async () => {
     await api.post('/api/auth/logout');
     navigate('/admin/login');
+  };
+
+  const parseCsvLine = (line: string): string[] => {
+    const out: string[] = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === ',' && !inQuotes) {
+        out.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  };
+
+  const parseBulkQuestions = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) throw new Error('Please paste CSV or JSON questions or upload a file.');
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      const parsed = JSON.parse(trimmed);
+      return Array.isArray(parsed) ? parsed : parsed.questions;
+    }
+    const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const startIdx = lines[0].toLowerCase().startsWith('prompt,') ? 1 : 0;
+    const questions = [];
+    for (let i = startIdx; i < lines.length; i++) {
+      const cols = parseCsvLine(lines[i]);
+      const [qPrompt, qTypeRaw, timerRaw, ptsRaw, optA, optB, optC, optD, correctRaw] = cols;
+      if (!qPrompt) continue;
+      const qType: QuestionType =
+        (qTypeRaw || '').toUpperCase() === 'TRUE_FALSE' ? 'TRUE_FALSE' : 'MULTIPLE_CHOICE';
+      const rawOpts = qType === 'TRUE_FALSE' ? [optA || 'True', optB || 'False'] : [optA, optB, optC, optD].filter(Boolean);
+      const corrUpper = (correctRaw || 'A').trim().toUpperCase();
+      const corrMap: Record<string, number> = { A: 0, B: 1, C: 2, D: 3, '1': 0, '2': 1, '3': 2, '4': 3 };
+      let corrIdx = corrMap[corrUpper];
+      if (corrIdx === undefined) {
+        corrIdx = rawOpts.findIndex((o) => o.trim().toUpperCase() === corrUpper);
+      }
+      if (corrIdx < 0 || corrIdx >= rawOpts.length) {
+        throw new Error(`Row ${i + 1}: invalid correct answer "${correctRaw}"`);
+      }
+      questions.push({
+        questionType: qType,
+        prompt: qPrompt,
+        timeLimitSec: Number(timerRaw) || 20,
+        basePoints: Number(ptsRaw) || 1000,
+        options: rawOpts.map((label, idx) => ({ label, isCorrect: idx === corrIdx })),
+      });
+    }
+    return questions;
+  };
+
+  const handleBulkImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedQuiz) return;
+    setBulkError('');
+    setBulkLoading(true);
+    try {
+      const questions = parseBulkQuestions(bulkText);
+      await api.post(`/api/quizzes/${selectedQuiz.id}/questions/bulk`, { questions });
+      setBulkText('');
+      setBulkOpen(false);
+      await selectQuiz(selectedQuiz.id);
+      await loadAll();
+    } catch (err) {
+      setBulkError(err instanceof Error ? err.message : 'Bulk import failed.');
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
+  const downloadCsvTemplate = () => {
+    const sample = [
+      'prompt,type,timeLimitSec,basePoints,optionA,optionB,optionC,optionD,correct',
+      '"What is MY MiTRAA\'s signature brand color?",MULTIPLE_CHOICE,20,1000,Purple,Orange,Green,Gray,A',
+      '"Server-side scoring prevents client tampering.",TRUE_FALSE,15,1000,True,False,,,A',
+    ].join('\n');
+    const blob = new Blob([sample], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'mitraa-quiz-template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -434,7 +535,14 @@ export const AdminDashboardPage: React.FC = () => {
                     <h2 className="font-display text-2xl font-extrabold">{selectedQuiz.title}</h2>
                     <p className="text-sm text-[#6B6B75]">{selectedQuiz.description || 'Ready for question editing'}</p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBulkOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D6E8] px-4 py-2 text-sm font-bold text-[#1A1A2E] hover:bg-[#F6F7FB]"
+                    >
+                      <FileSpreadsheet className="h-4 w-4 text-[#514AD7]" /> Bulk Import
+                    </button>
                     <button
                       type="button"
                       onClick={() => setPreviewOpen(true)}
@@ -640,6 +748,93 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         </div>
       </main>
+
+      {/* Bulk Import Modal */}
+      {bulkOpen && selectedQuiz && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={handleBulkImport}
+            className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-[#EAEAF2] pb-4">
+              <div>
+                <h3 className="font-display text-xl font-extrabold">Bulk Import Questions (CSV / JSON)</h3>
+                <p className="text-xs text-[#6B6B75]">
+                  Import up to 100 questions at once into {selectedQuiz.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBulkOpen(false)}
+                className="rounded-xl p-2 hover:bg-[#F6F7FB]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={downloadCsvTemplate}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D6E8] bg-[#F6F7FB] px-3.5 py-2 text-xs font-bold text-[#514AD7] hover:bg-[#EDEBFF]"
+              >
+                <Download className="h-4 w-4" /> Download CSV Template
+              </button>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#D6D6E8] bg-[#F6F7FB] px-3.5 py-2 text-xs font-bold text-[#1A1A2E] hover:bg-[#EDEBFF]">
+                <Upload className="h-4 w-4 text-[#514AD7]" /> Choose .csv or .json File
+                <input
+                  type="file"
+                  accept=".csv,.json,text/csv,application/json"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) setBulkText(await file.text());
+                  }}
+                />
+              </label>
+            </div>
+
+            <div>
+              <p className="mb-1.5 text-xs text-[#6B6B75]">
+                CSV Columns: <code>prompt,type,timeLimitSec,basePoints,optionA,optionB,optionC,optionD,correct</code> (correct: <code>A</code>/<code>B</code>/<code>C</code>/<code>D</code>)
+              </p>
+              <textarea
+                rows={9}
+                required
+                value={bulkText}
+                onChange={(e) => setBulkText(e.target.value)}
+                placeholder={'prompt,type,timeLimitSec,basePoints,optionA,optionB,optionC,optionD,correct\n"What is 2+2?",MULTIPLE_CHOICE,20,1000,3,4,5,6,B'}
+                className="w-full rounded-2xl border border-[#D6D6E8] bg-[#F6F7FB] p-3.5 font-mono text-xs focus:border-[#514AD7] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              {bulkError && (
+                <div role="alert" className="mr-auto rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                  {bulkError}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setBulkError('');
+                  setBulkOpen(false);
+                }}
+                className="rounded-xl border border-[#D6D6E8] px-4 py-2.5 text-sm font-bold text-[#6B6B75]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={bulkLoading}
+                className="mitraa-gradient-btn rounded-xl px-5 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+              >
+                {bulkLoading ? 'Importing...' : 'Import Questions'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Preview Modal */}
       {previewOpen && selectedQuiz && (

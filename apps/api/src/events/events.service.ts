@@ -267,6 +267,15 @@ export class EventsService {
       throw new NotFoundException('Invalid or ended event PIN.');
     }
 
+    const maxParticipants = Number(process.env.MAX_PARTICIPANTS_PER_EVENT || 500);
+    const countRes = await this.db.query<{ cnt: number }>(
+      'SELECT COUNT(*)::int AS cnt FROM participants WHERE event_session_id = $1',
+      [session.id],
+    );
+    if (Number(countRes.rows[0]?.cnt || 0) >= maxParticipants) {
+      throw new BadRequestException('This event session has reached maximum participant capacity.');
+    }
+
     const participantId = crypto.randomUUID();
     const participantToken = crypto.randomBytes(32).toString('base64url');
     const tokenHash = hashOpaqueToken(participantToken);

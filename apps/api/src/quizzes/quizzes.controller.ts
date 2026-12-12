@@ -128,6 +128,15 @@ class QuestionDto {
   options!: OptionDto[];
 }
 
+class BulkQuestionsDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => QuestionDto)
+  questions!: QuestionDto[];
+}
+
 function detectImageExtension(buffer: Buffer): string | null {
   if (buffer.length < 12) return null;
   // PNG
@@ -190,6 +199,15 @@ export class QuizzesController {
     @Body() dto: QuestionDto,
   ) {
     return this.quizzesService.addQuestion(req.user!, id, dto);
+  }
+
+  @Post(':id/questions/bulk')
+  addQuestionsBulk(
+    @Req() req: AuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: BulkQuestionsDto,
+  ) {
+    return this.quizzesService.addQuestionsBulk(req.user!, id, dto.questions);
   }
 
   @Put(':id/questions/:questionId')

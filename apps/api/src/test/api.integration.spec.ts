@@ -152,6 +152,37 @@ describe('API Integration, Auth, RBAC & Security Tests', () => {
         ],
       })
       .expect(201);
+
+    // Bulk import multiple questions in one request
+    const bulkRes = await request(app.getHttpServer())
+      .post(`/api/quizzes/${quizId}/questions/bulk`)
+      .set('Cookie', hostCookie)
+      .send({
+        questions: [
+          {
+            questionType: 'MULTIPLE_CHOICE',
+            prompt: 'Which cache powers live leaderboards?',
+            timeLimitSec: 20,
+            basePoints: 1000,
+            options: [
+              { label: 'Redis', isCorrect: true },
+              { label: 'Memcached', isCorrect: false },
+            ],
+          },
+          {
+            questionType: 'TRUE_FALSE',
+            prompt: 'Scoring rewards faster correct answers.',
+            timeLimitSec: 15,
+            basePoints: 1000,
+            options: [
+              { label: 'True', isCorrect: true },
+              { label: 'False', isCorrect: false },
+            ],
+          },
+        ],
+      })
+      .expect(201);
+    expect(bulkRes.body.length).toBe(4);
   });
 
   it('launches event, allows public PIN join with sanitized name, protects projector token & exports CSV safely', async () => {

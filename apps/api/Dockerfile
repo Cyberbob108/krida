@@ -19,9 +19,10 @@ ENV NODE_ENV=production
 
 RUN addgroup -S mitraa && adduser -S mitraa -G mitraa
 
-COPY package.json ./
+COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
 RUN npm ci --omit=dev --workspace=packages/shared --workspace=apps/api --include-workspace-root
 
 COPY --from=builder /app/packages/shared/dist packages/shared/dist

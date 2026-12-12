@@ -100,16 +100,18 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       .filter((f) => f.endsWith('.sql'))
       .sort();
 
-    // Ensure schema_migrations exists first
-    await this.pool.query(`
-      CREATE TABLE IF NOT EXISTS schema_migrations (
-        version VARCHAR(64) PRIMARY KEY,
-        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      );
-    `);
-
-    const appliedRes = await this.pool.query<{ version: string }>('SELECT version FROM schema_migrations');
-    const applied = new Set(appliedRes.rows.map((r) => r.version));
+    let applied = new Set<string>();
+    try {
+      const appliedRes = await this.pool.query<{ version: string }>('SELECT version FROM schema_migrations');
+      applied = new Set(appliedRes.rows.map((r) => r.version));
+    } catch {
+      await this.pool.query(`
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+          version VARCHAR(64) PRIMARY KEY,
+          applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `);
+    }
 
     for (const file of files) {
       if (applied.has(file)) continue;

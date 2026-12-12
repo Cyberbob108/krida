@@ -361,6 +361,55 @@ export class QuizzesService {
     return refreshed.questions.find((q) => q.id === questionId)!;
   }
 
+  async addQuestionsBulk(
+    user: AdminUserPayload,
+    quizId: string,
+    inputs: QuestionInput[],
+  ): Promise<QuestionRecord[]> {
+    const quiz = await this.getQuizWithQuestions(quizId, user);
+    if (!inputs.length || inputs.length > 100) {
+      throw new BadRequestException('Bulk import accepts between 1 and 100 questions per batch.');
+    }
+
+    const validated = inputs.map((item) => ({
+      ...item,
+      ...this.validateQuestionInput(item),
+      timeLimitSec: Math.min(Math.max(Math.round(item.timeLimitSec), 5), 180),
+      basePoints: Math.min(Math.max(Math.round(item.basePoints), 100), 5000),
+    }));
+
+    let nextOrder = quiz.questions.length;
+    await this.db.withTransaction(async (client) => {
+      for (const q of validated) {
+        const questionId = crypto.randomUUID();
+        await client.query(
+          `INSERT INTO questions (id, quiz_id, question_type, prompt, image_url, time_limit_sec, base_points, order_index)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [questionId, quizId, q.questionType, q.prompt, q.imageUrl, q.timeLimitSec, q.basePoints, nextOrder++],
+        );
+
+        for (let i = 0; i < q.options.length; i++) {
+          await client.query(
+            `INSERT INTO answer_options (id, question_id, label, is_correct, option_index)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [crypto.randomUUID(), questionId, q.options[i].label, q.options[i].isCorrect, i],
+          );
+        }
+      }
+    });
+
+    await this.audit.log({
+      actorAdminId: user.sub,
+      action: 'QUESTIONS_BULK_ADDED',
+      resourceType: 'quiz',
+      resourceId: quizId,
+      metadata: { count: validated.length },
+    });
+
+    const refreshed = await this.getQuizWithQuestions(quizId, user);
+    return refreshed.questions;
+  }
+
   async updateQuestion(
     user: AdminUserPayload,
     quizId: string,

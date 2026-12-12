@@ -18,12 +18,16 @@ import { Request, Response } from 'express';
 import { AuthenticatedRequest, JwtAuthGuard, Roles } from '../auth/auth.guard';
 import { EventsService } from './events.service';
 
+const SAFE_HOST_RE = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/;
+
 function extractRequestBaseUrl(req: Request): string | undefined {
   const protoHeader = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim();
   const proto = protoHeader === 'https' || req.secure ? 'https' : 'http';
-  const hostHeader = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() || req.headers.host;
-  if (!hostHeader || /[\r\n\s/\\]/.test(hostHeader)) return undefined;
-  return `${proto}://${hostHeader}`;
+  const forwardedHost = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim();
+  const hostHeader = req.headers.host?.trim();
+  const candidate = forwardedHost || hostHeader;
+  if (!candidate || !SAFE_HOST_RE.test(candidate)) return undefined;
+  return `${proto}://${candidate}`;
 }
 
 class CreateEventDto {

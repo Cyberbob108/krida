@@ -43,6 +43,7 @@ function parseCookies(header?: string): Record<string, string> {
 }
 
 @WebSocketGateway({
+  maxHttpBufferSize: 16_384,
   allowRequest: (req, callback) => {
     const origin = req.headers.origin;
     if (!origin) return callback(null, true);
@@ -51,9 +52,11 @@ function parseCookies(header?: string): Record<string, string> {
       return callback(null, true);
     }
     try {
-      const originHost = new URL(origin).host;
+      const originUrl = new URL(origin);
       const reqHost = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() || req.headers.host;
-      if (reqHost && originHost === reqHost) {
+      const reqProto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim();
+      const expectedProto = reqProto === 'https' ? 'https:' : undefined;
+      if (reqHost && originUrl.host === reqHost && (!expectedProto || originUrl.protocol === expectedProto)) {
         return callback(null, true);
       }
     } catch {
