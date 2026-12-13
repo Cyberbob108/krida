@@ -74,7 +74,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [questionType, setQuestionType] = useState<QuestionType>('MULTIPLE_CHOICE');
   const [prompt, setPrompt] = useState('');
   const [imageUrl, setImageUrl] = useState('');
-  const [timeLimitSec, setTimeLimitSec] = useState(20);
+  const [timeLimitSec, setTimeLimitSec] = useState(30);
   const [basePoints, setBasePoints] = useState(1000);
   const [options, setOptions] = useState<Array<{ label: string; isCorrect: boolean }>>([
     { label: '', isCorrect: true },
@@ -162,7 +162,7 @@ export const AdminDashboardPage: React.FC = () => {
     setEditingQuestionId(null);
     setPrompt('');
     setImageUrl('');
-    setTimeLimitSec(20);
+    setTimeLimitSec(30);
     setBasePoints(1000);
     handleTypeChange('MULTIPLE_CHOICE');
   };
@@ -303,7 +303,7 @@ export const AdminDashboardPage: React.FC = () => {
       questions.push({
         questionType: qType,
         prompt: qPrompt,
-        timeLimitSec: Number(timerRaw) || 20,
+        timeLimitSec: Number(timerRaw) || 30,
         basePoints: Number(ptsRaw) || 1000,
         options: rawOpts.map((label, idx) => ({ label, isCorrect: idx === corrIdx })),
       });
