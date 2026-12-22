@@ -84,7 +84,7 @@ export const JoinPage: React.FC = () => {
               Join Live Event Quiz
             </h1>
             <p className="mt-1 text-sm text-[#6B6B75]">
-              Enter the 6-digit PIN from the event screen and your name (phone optional).
+              Enter the 6-digit PIN from the event screen, your name, and your phone number.
             </p>
           </div>
 
@@ -124,7 +124,7 @@ export const JoinPage: React.FC = () => {
 
             <div>
               <label htmlFor="phone-input" className="block text-xs font-bold uppercase tracking-wider text-[#514AD7]">
-                Phone Number <span className="font-normal text-[#6B6B75] normal-case">(Optional)</span>
+                Phone Number
               </label>
               <input
                 id="phone-input"
