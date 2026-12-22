@@ -114,15 +114,15 @@ describe('Real-Time Quiz Engine, WebSocket Auth, Scoring, Duplicate & Late Submi
     // Join 3 participants
     const pFastJoin = await request(baseUrl)
       .post('/api/public/join')
-      .send({ pin: joinPin, displayName: 'FastAlice' })
+      .send({ pin: joinPin, displayName: 'FastAlice', phoneNumber: '9000000001' })
       .expect(200);
     const pSlowJoin = await request(baseUrl)
       .post('/api/public/join')
-      .send({ pin: joinPin, displayName: 'SlowBob' })
+      .send({ pin: joinPin, displayName: 'SlowBob', phoneNumber: '9000000002' })
       .expect(200);
     const pLateJoin = await request(baseUrl)
       .post('/api/public/join')
-      .send({ pin: joinPin, displayName: 'LateCharlie' })
+      .send({ pin: joinPin, displayName: 'LateCharlie', phoneNumber: '9000000003' })
       .expect(200);
 
     const hostSocket = ioClient(baseUrl, {

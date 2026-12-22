@@ -35,7 +35,7 @@ interface HostEventDetail {
   currentQuestionIndex: number;
   totalQuestions: number;
   leaderboardInterval: number;
-  participants: Array<{ participantId: string; displayName: string; totalScore: number }>;
+  participants: Array<{ participantId: string; displayName: string; phoneNumber?: string; totalScore: number }>;
   top5: LeaderboardEntry[];
 }
 
@@ -47,7 +47,7 @@ export const AdminEventPage: React.FC = () => {
   const [status, setStatus] = useState<EventStatus>('LOBBY');
   const [phase, setPhase] = useState<QuestionPhase>('IDLE');
   const [participantCount, setParticipantCount] = useState(0);
-  const [participants, setParticipants] = useState<Array<{ participantId: string; displayName: string }>>([]);
+  const [participants, setParticipants] = useState<Array<{ participantId: string; displayName: string; phoneNumber?: string }>>([]);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(-1);
   const [liveAnswerCount, setLiveAnswerCount] = useState(0);
   const [closedData, setClosedData] = useState<QuestionClosedPayload | null>(null);
@@ -377,7 +377,7 @@ export const AdminEventPage: React.FC = () => {
                     key={p.participantId}
                     className="rounded-full bg-[#EDEBFF] px-3 py-1 text-xs font-semibold text-[#514AD7]"
                   >
-                    {p.displayName}
+                    {p.displayName}{p.phoneNumber ? ` · ${p.phoneNumber}` : ''}
                   </span>
                 ))}
               </div>

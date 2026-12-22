@@ -212,18 +212,37 @@ describe('API Integration, Auth, RBAC & Security Tests', () => {
       .expect(200);
     expect(projRes.body.joinPin).toBe(joinPin);
 
-    // Participant joins with formula-injection-like name to verify CSV export escaping
+    // Invalid non-empty phone number rejected
+    await request(app.getHttpServer())
+      .post('/api/public/join')
+      .send({ pin: joinPin, displayName: 'InvalidPhone', phoneNumber: '123' })
+      .expect(400);
+
+    // Joining without a phone number is allowed (phone is optional)
+    await request(app.getHttpServer())
+      .post('/api/public/join')
+      .send({ pin: joinPin, displayName: 'NoPhonePlayer' })
+      .expect(200);
+
+    // Participant joins with valid phone and formula-injection-like name to verify CSV export escaping
     const joinRes = await request(app.getHttpServer())
       .post('/api/public/join')
-      .send({ pin: joinPin, displayName: '=cmd|calc' })
+      .send({ pin: joinPin, displayName: '=cmd|calc', phoneNumber: '+91 98765 43210' })
       .expect(200);
     expect(joinRes.body.participantToken.length).toBeGreaterThan(20);
 
-    // Host exports CSV and verifies formula prefix is neutralized
+    // Projector endpoint must NOT leak participant phone numbers
+    const projAfterJoin = await request(app.getHttpServer())
+      .get(`/api/public/projector/${sessionId}?token=${encodeURIComponent(projectorToken)}`)
+      .expect(200);
+    expect(projAfterJoin.body.participants[0].phoneNumber).toBeUndefined();
+
+    // Host exports CSV and verifies formula prefix is neutralized and phone number is included
     const csvRes = await request(app.getHttpServer())
       .get(`/api/events/${sessionId}/export?format=csv`)
       .set('Cookie', hostCookie)
       .expect(200);
     expect(csvRes.text).toContain("'=cmd|calc");
+    expect(csvRes.text).toContain('+919876543210');
   });
 });

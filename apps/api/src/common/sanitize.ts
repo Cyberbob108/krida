@@ -15,6 +15,19 @@ export function sanitizeDisplayName(input: string): string {
   return cleaned;
 }
 
+export function sanitizePhoneNumber(input?: string | null): string {
+  if (!input || !input.trim()) return '';
+  const trimmed = input.replace(/[\s\-()]/g, '').trim();
+  if (!trimmed) return '';
+  const normalized = trimmed.startsWith('+')
+    ? `+${trimmed.slice(1).replace(/\D/g, '')}`
+    : trimmed.replace(/\D/g, '');
+  if (!/^\+?[0-9]{7,15}$/.test(normalized)) {
+    throw new Error('Please enter a valid phone number (7 to 15 digits).');
+  }
+  return normalized;
+}
+
 export function validateSafeImageUrl(url?: string | null): string | null {
   if (!url) return null;
   const trimmed = url.trim();

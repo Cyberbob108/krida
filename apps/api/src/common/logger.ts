@@ -3,6 +3,8 @@ import { Injectable } from '@nestjs/common';
 const SENSITIVE_KEYS = new Set([
   'password',
   'passwordhash',
+  'phone',
+  'phonenumber',
   'token',
   'tokenhash',
   'projectortoken',

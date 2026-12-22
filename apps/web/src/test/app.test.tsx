@@ -26,10 +26,11 @@ describe('MY MiTRAA Live Quiz Frontend & Mobile UI Tests', () => {
     expect(screen.getByAltText(/MY MiTRAA mascot/i)).toBeInTheDocument();
     const pinInput = screen.getByLabelText(/Event PIN/i) as HTMLInputElement;
     expect(pinInput.value).toBe('654321');
+    expect(screen.getByLabelText(/Phone Number/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Enter Quiz Arena/i })).toBeInTheDocument();
   });
 
-  it('validates PIN and display name before submitting on JoinPage', () => {
+  it('validates PIN, display name, and phone number before submitting on JoinPage', () => {
     render(
       <MemoryRouter initialEntries={['/join']}>
         <Routes>
@@ -40,11 +41,19 @@ describe('MY MiTRAA Live Quiz Frontend & Mobile UI Tests', () => {
 
     const pinInput = screen.getByLabelText(/Event PIN/i);
     const nameInput = screen.getByLabelText(/Your Display Name/i);
+    const phoneInput = screen.getByLabelText(/Phone Number/i);
     fireEvent.change(pinInput, { target: { value: '123' } });
     fireEvent.change(nameInput, { target: { value: 'A' } });
     fireEvent.submit(screen.getByRole('button', { name: /Enter Quiz Arena/i }).closest('form')!);
 
     expect(screen.getByRole('alert')).toHaveTextContent(/6-digit Event PIN/i);
+
+    fireEvent.change(pinInput, { target: { value: '123456' } });
+    fireEvent.change(nameInput, { target: { value: 'Aarav' } });
+    fireEvent.change(phoneInput, { target: { value: '123' } });
+    fireEvent.submit(screen.getByRole('button', { name: /Enter Quiz Arena/i }).closest('form')!);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/valid phone number/i);
   });
 
   it('renders mobile PlayPage waiting lobby for authenticated participant', () => {

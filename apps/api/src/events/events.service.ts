@@ -12,7 +12,7 @@ import { RedisService } from '../redis/redis.service';
 import { QuizzesService } from '../quizzes/quizzes.service';
 import { AdminUserPayload } from '../auth/auth.service';
 import { AuditService } from '../audit/audit.service';
-import { sanitizeDisplayName, sanitizePlainText } from '../common/sanitize';
+import { sanitizeDisplayName, sanitizePhoneNumber, sanitizePlainText } from '../common/sanitize';
 import { loadConfig } from '../config/env';
 
 export function hashOpaqueToken(token: string): string {
@@ -186,12 +186,13 @@ export class EventsService {
     const participantsRes = await this.db.query<{
       id: string;
       display_name: string;
+      phone_number: string;
       total_score: number;
       correct_count: number;
       total_correct_time_ms: number;
       joined_at: string;
     }>(
-      `SELECT id, display_name, total_score, correct_count, total_correct_time_ms, joined_at
+      `SELECT id, display_name, phone_number, total_score, correct_count, total_correct_time_ms, joined_at
        FROM participants WHERE event_session_id = $1 ORDER BY total_score DESC, total_correct_time_ms ASC`,
       [sessionId],
     );
@@ -215,6 +216,7 @@ export class EventsService {
       participants: participantsRes.rows.map((p) => ({
         participantId: p.id,
         displayName: p.display_name,
+        phoneNumber: p.phone_number,
         totalScore: p.total_score,
         correctCount: p.correct_count,
         totalCorrectTimeMs: p.total_correct_time_ms,
@@ -245,11 +247,18 @@ export class EventsService {
     };
   }
 
-  async joinByPin(input: { pin: string; displayName: string }) {
+  async joinByPin(input: { pin: string; displayName: string; phoneNumber?: string }) {
     const pin = input.pin.trim();
     const displayName = sanitizeDisplayName(input.displayName);
     if (displayName.length < 2) {
       throw new BadRequestException('Display name must be at least 2 valid characters.');
+    }
+
+    let phoneNumber: string;
+    try {
+      phoneNumber = sanitizePhoneNumber(input.phoneNumber);
+    } catch (err) {
+      throw new BadRequestException((err as Error).message);
     }
 
     const sessionRes = await this.db.query<{
@@ -281,9 +290,9 @@ export class EventsService {
     const tokenHash = hashOpaqueToken(participantToken);
 
     await this.db.query(
-      `INSERT INTO participants (id, event_session_id, display_name, token_hash)
-       VALUES ($1, $2, $3, $4)`,
-      [participantId, session.id, displayName, tokenHash],
+      `INSERT INTO participants (id, event_session_id, display_name, phone_number, token_hash)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [participantId, session.id, displayName, phoneNumber, tokenHash],
     );
 
     await this.redis.upsertParticipantLeaderboard(session.id, participantId, displayName, 0, 0, 0);
@@ -393,11 +402,13 @@ export class EventsService {
       [sessionId],
     );
 
-    const rankings: LeaderboardEntry[] =
+    const phoneMap = new Map(event.participants.map((p) => [p.participantId, p.phoneNumber]));
+    const rankings: Array<LeaderboardEntry & { phoneNumber: string }> =
       finalRes.rows.length > 0
         ? finalRes.rows.map((r) => ({
             participantId: r.participant_id,
             displayName: r.display_name,
+            phoneNumber: phoneMap.get(r.participant_id) || '',
             rank: r.rank,
             totalScore: r.total_score,
             correctCount: r.correct_count,
@@ -406,6 +417,7 @@ export class EventsService {
         : event.participants.map((p, idx) => ({
             participantId: p.participantId,
             displayName: p.displayName,
+            phoneNumber: p.phoneNumber,
             rank: idx + 1,
             totalScore: p.totalScore,
             correctCount: p.correctCount,
@@ -424,11 +436,25 @@ export class EventsService {
 
   async exportResultsCsv(user: AdminUserPayload, sessionId: string): Promise<string> {
     const results = await this.getEventResults(user, sessionId);
-    const header = ['Rank', 'Participant Name', 'Total Score', 'Correct Answers', 'Cumulative Time (ms)'];
+    const header = [
+      'Rank',
+      'Participant Name',
+      'Phone Number',
+      'Total Score',
+      'Correct Answers',
+      'Cumulative Time (ms)',
+    ];
     const lines = [header.map(escapeCsvCell).join(',')];
     for (const r of results.rankings) {
       lines.push(
-        [r.rank, r.displayName, r.totalScore, r.correctCount, r.totalCorrectTimeMs]
+        [
+          r.rank,
+          r.displayName,
+          r.phoneNumber,
+          r.totalScore,
+          r.correctCount,
+          r.totalCorrectTimeMs,
+        ]
           .map(escapeCsvCell)
           .join(','),
       );

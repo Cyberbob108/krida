@@ -104,7 +104,11 @@ async function main() {
         fetch(`${baseUrl}/api/public/join`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pin: event.joinPin, displayName: `Player_${j + 1}` }),
+          body: JSON.stringify({
+            pin: event.joinPin,
+            displayName: `Player_${j + 1}`,
+            phoneNumber: `98000${String(j + 1).padStart(5, '0')}`,
+          }),
         }).then(async (r) => {
           const data = await r.json();
           if (!r.ok || !data.participantToken) {

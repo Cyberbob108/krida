@@ -50,6 +50,13 @@ class JoinEventDto {
   @MinLength(2)
   @MaxLength(40)
   displayName!: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^(\s*|\+?[0-9\s\-()]{7,20})$/, {
+    message: 'Please enter a valid phone number (7 to 15 digits).',
+  })
+  phoneNumber?: string;
 }
 
 @Controller('api')

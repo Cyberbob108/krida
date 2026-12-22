@@ -22,6 +22,7 @@ export const JoinPage: React.FC = () => {
 
   const [pin, setPin] = useState(searchParams.get('pin') || '');
   const [displayName, setDisplayName] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -37,12 +38,18 @@ export const JoinPage: React.FC = () => {
       setError('Please enter your name (at least 2 characters).');
       return;
     }
+    const cleanPhone = phoneNumber.replace(/[\s\-()]/g, '').trim();
+    if (cleanPhone.length > 0 && !/^\+?[0-9]{7,15}$/.test(cleanPhone)) {
+      setError('Please enter a valid phone number (7 to 15 digits) or leave it blank.');
+      return;
+    }
 
     setLoading(true);
     try {
       const data = await api.post<JoinResponse>('/api/public/join', {
         pin: cleanPin,
         displayName: displayName.trim(),
+        ...(cleanPhone ? { phoneNumber: cleanPhone } : {}),
       });
       sessionStorage.setItem('mitraa_participant', JSON.stringify(data));
       navigate(`/play/${data.sessionId}`);
@@ -77,7 +84,7 @@ export const JoinPage: React.FC = () => {
               Join Live Event Quiz
             </h1>
             <p className="mt-1 text-sm text-[#6B6B75]">
-              Enter the 6-digit PIN from the event screen and your display name.
+              Enter the 6-digit PIN from the event screen and your name (phone optional).
             </p>
           </div>
 
@@ -115,6 +122,22 @@ export const JoinPage: React.FC = () => {
               />
             </div>
 
+            <div>
+              <label htmlFor="phone-input" className="block text-xs font-bold uppercase tracking-wider text-[#514AD7]">
+                Phone Number <span className="font-normal text-[#6B6B75] normal-case">(Optional)</span>
+              </label>
+              <input
+                id="phone-input"
+                type="tel"
+                inputMode="tel"
+                maxLength={20}
+                placeholder="e.g. +91 98765 43210"
+                value={phoneNumber}
+                onChange={(e) => setPhoneNumber(e.target.value)}
+                className="mt-1.5 w-full rounded-2xl border-2 border-[#EAEAF2] bg-[#F6F7FB] px-4 py-3.5 text-base font-semibold text-[#1A1A2E] focus:border-[#514AD7] focus:bg-white focus:outline-none"
+              />
+            </div>
+
             {error && (
               <div
                 role="alert"
@@ -136,7 +159,7 @@ export const JoinPage: React.FC = () => {
 
           <div className="mt-5 flex items-center justify-center gap-2 text-xs text-[#6B6B75]">
             <ShieldCheck className="h-4 w-4 text-[#514AD7]" />
-            <span>No account required &middot; Only your display name is used</span>
+            <span>No account required &middot; Phone number stays private to event hosts</span>
           </div>
         </motion.div>
       </main>
