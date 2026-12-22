@@ -1,0 +1,90 @@
+================================================================================
+MY MiTRAA LIVE QUIZ — VERIFIED EXECUTED COMMANDS LOG
+Repository: https://github.com/Cyberbob108/krida (branch: main, head: 594846a)
+Note: Placeholder values (<...>) replace local generated secrets.
+================================================================================
+
+--------------------------------------------------------------------------------
+1. LOCAL SETUP, BUILD, SECURITY AUDIT & AUTOMATED TESTING (WINDOWS POWERSHELL)
+--------------------------------------------------------------------------------
+# Install monorepo dependencies (with multer 2.x and patched ws)
+npm install --no-audit --no-fund
+npm --workspace=apps/api install -D unplugin-swc @swc/core --no-audit --no-fund
+npm audit fix --no-fund
+npm audit --omit=dev
+
+# Build all workspaces (packages/shared, apps/api, apps/web)
+npm run build
+
+# Run full automated regression suite (19 tests: shared 4, api 10, web 5)
+npm test
+
+# Run 320-participant concurrent Socket.IO load test
+$env:PARTICIPANTS="320"; node scripts/load-test.mjs
+
+# Start unified local server on 0.0.0.0:4000 (in-memory DB/Redis via .env)
+node --env-file=.env apps/api/dist/main.js
+
+# Verify local and LAN endpoints
+curl.exe -sS -m 5 http://localhost:4000/api/health
+curl.exe -sS -m 5 http://192.168.1.38:4000/api/health
+curl.exe -sS -m 5 -o NUL -w "join_http:%{http_code}" http://192.168.1.38:4000/join
+
+--------------------------------------------------------------------------------
+2. PDF DOCUMENTATION GENERATION (HEADLESS CHROME)
+--------------------------------------------------------------------------------
+Start-Process -FilePath "C:\Program Files\Google\Chrome\Application\chrome.exe" -ArgumentList @("--headless=new", "--disable-gpu", "--no-pdf-header-footer", "--user-data-dir=<CHROME_PROFILE_DIR>", "--print-to-pdf=d:\1Applications\krida\docs\MY_MiTRAA_Live_Quiz_Deployment_and_Design_Guide.pdf", "file:///<SCRATCH_DIR>/guide.html") -Wait -PassThru
+
+--------------------------------------------------------------------------------
+3. GIT REPOSITORY INITIALIZATION & PUSH HISTORY (ORIGIN: main)
+--------------------------------------------------------------------------------
+git init -b main
+git remote add origin https://github.com/Cyberbob108/krida.git
+
+# 93f5328 - Initial MVP implementation (99 files)
+git add .
+git rm --cached apps/web/tsconfig.tsbuildinfo
+git commit -m "feat: implement MY MiTRAA Live Quiz MVP"
+git push -u origin main
+
+# 22d0b6d - Remote IP, proxy headers, unified SPA serving
+git add .env.example apps/api/src/auth/auth.controller.ts apps/api/src/config/env.ts apps/api/src/events/events.controller.ts apps/api/src/events/events.service.ts apps/api/src/main.ts apps/api/src/quiz-engine/quiz-engine.gateway.ts apps/api/src/test/api.integration.spec.ts apps/web/vite.config.ts
+git commit -m "feat: support remote IP, reverse proxy headers, and unified SPA serving"
+git push
+
+# 3c11d38 - SPA Nginx fallback & automated least-privilege Postgres init
+git add .gitattributes .env.example apps/web/Dockerfile apps/web/nginx-spa.conf db/init-roles.sh docker-compose.yml scripts/backup.sh scripts/restore.sh
+git update-index --chmod=+x db/init-roles.sh scripts/backup.sh scripts/restore.sh
+git commit -m "fix(deploy): add SPA nginx fallback and automated least-privilege postgres init"
+git push
+
+# 5f85491 - Downloadable architecture & Hostinger deployment PDF
+git add docs/MY_MiTRAA_Live_Quiz_Deployment_and_Design_Guide.pdf
+git commit -m "docs: add downloadable architecture and Hostinger KVM deployment PDF"
+git push
+
+# 5479481 - Bulk CSV/JSON question import + security/docker/nginx hardening
+git add .dockerignore apps/api/Dockerfile apps/api/src/database/database.service.ts apps/api/src/events/events.controller.ts apps/api/src/events/events.service.ts apps/api/src/quiz-engine/quiz-engine.gateway.ts apps/api/src/quizzes/quizzes.controller.ts apps/api/src/quizzes/quizzes.service.ts apps/api/src/test/api.integration.spec.ts apps/web/src/pages/AdminDashboardPage.tsx db/init-roles.sh nginx/nginx.conf package-lock.json
+git commit -m "feat: add bulk CSV/JSON question import and security/docker hardening"
+git push origin main
+
+# 594846a - Default question timer set to 30 seconds
+git add apps/web/src/pages/AdminDashboardPage.tsx
+git commit -m "chore(web): set default question timer to 30 seconds"
+git push origin main
+
+--------------------------------------------------------------------------------
+4. HOSTINGER KVM VPS COMMANDS OBSERVED AS EXECUTED ON SERVER
+--------------------------------------------------------------------------------
+# Grant schema public permissions for least-privilege app role (PostgreSQL 16)
+docker compose exec -T postgres psql -U postgres -d mitraa_quiz -c "GRANT USAGE, CREATE ON SCHEMA public TO mitraa_quiz_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO mitraa_quiz_app; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO mitraa_quiz_app;"
+
+# Restart API, inspect startup logs, and verify health on port 8080
+docker compose restart api
+sleep 4
+docker compose logs --tail=20 api
+curl -s http://127.0.0.1:8080/api/health
+
+# Note: For updating admin passwords on the VM, use parameterized Node + argon2
+# inside the api container (do NOT use `psql -c` with `:'var'`, as -c does not
+# interpolate psql variables).

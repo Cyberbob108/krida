@@ -1,0 +1,96 @@
+ACT AS A SENIOR FULL-STACK ARCHITECT, UI/UX DESIGNER, AND APPLICATION SECURITY ENGINEER.
+Build, test, document, and prepare production deployment for **MY MiTRAA Live Quiz** — an original, lightweight, Kahoot-inspired, secure real-time event quiz platform for **MY MiTRAA Technology Private Limited**.
+Do NOT just write sample code or a plan: implement the complete working application, run all automated + 300-participant load tests, and prepare Hostinger KVM Docker deployment.
+
+================================================================================
+1. PROJECT TARGET & TECH STACK
+================================================================================
+- Capacity: 200–300 simultaneous participants (initial cap 500), 1 Host Dashboard, 1 Projector Display, mobile browser access with zero app install.
+- Monorepo (npm workspaces):
+  - `packages/shared`: Shared TypeScript DTOs, Socket.IO event constants (`SOCKET_EVENTS`), server-side scoring formula, and deterministic tie-breaker.
+    - IMPORTANT: Set `"main": "dist/index.js"`, `"module": "src/index.ts"`, `"types": "dist/index.d.ts"` in `packages/shared/package.json` so Vite/Rollup resolves ESM cleanly while Node/NestJS uses CJS.
+  - `apps/api`: Node.js 22+ + NestJS 11 modular monolith (`auth`, `quizzes`, `events`, `quiz-engine`, `audit`, `database`, `redis`, `health`) + Socket.IO 4.
+  - `apps/web`: React 19 + TypeScript + Vite + Tailwind CSS + Framer Motion + `socket.io-client` + `qrcode.react` + `lucide-react` + `canvas-confetti`.
+  - Database & Cache: PostgreSQL 16 (`pg` Pool + SQL migrations) and Redis 7 (`ioredis`).
+  - Deployment: Docker + Docker Compose + Nginx 1.27 reverse proxy (`nginx.conf` + `nginx.prod.conf`).
+
+================================================================================
+2. MANDATORY MY MiTRAA BRANDING
+================================================================================
+- Inspect official brand assets from `https://mitratechgroup.com` (note `https://www.mymitraa.com` redirects there).
+- Download and preserve the official MY MiTRAA SVG logo (`fulllogo-*.svg`), favicons, and official techie penguin mascot poses (`idle`, `curious`, `happy`, `launch`, `wink`, `badge` from `bird_idle_stand`, `bird_curious_lean`, `bird_happy_flap`, `bird_launch_thrust`, `birdeyeclosed`, `Mascot3`) into `apps/web/public/brand/`. Do NOT invent a replacement mascot.
+- Extract and apply the exact purple brand palette (`#514AD7`, `#6C63FF`, `#737AFF`, `#EDEBFF`, `#F6F7FB`, and dark cosmos `#010028` -> `#06002C` -> `#0E0036`) plus `Inter`, `Outfit`, and `Space Mono` fonts across all interfaces.
+
+================================================================================
+3. THREE MAIN INTERFACES & FEATURES
+================================================================================
+A. Admin / Host Dashboard (`/admin/login`, `/admin/dashboard`, `/admin/events/:sessionId`):
+- Secure Argon2id + HttpOnly JWT cookie login and RBAC (`SUPER_ADMIN`, `HOST`).
+- Quiz CRUD: title, description, configurable `scoringMinRatio` (default `0.5`), `leaderboardInterval` (default `3`, suggest Top-5 every 3–5 questions).
+- Question CRUD: Multiple Choice (2–4 options) & True/False (2 options), configurable timer (`5`–`180s`, **default `30s`**), configurable base points (`100`–`5000`, default `1000`), optional image URL or validated image upload (`PNG`/`JPEG`/`WEBP` <= 2 MB, magic-byte checked, `multer@^2.0.1`).
+- Bulk Import (CSV & JSON): `POST /api/quizzes/:id/questions/bulk` (up to 100 questions per batch in one PostgreSQL transaction) + UI modal with downloadable CSV template (`prompt,type,timeLimitSec,basePoints,optionA,optionB,optionC,optionD,correct`) and inline `bulkError` display.
+- Preview Quiz modal before launching.
+- Launch Event: generates 6-digit CSPRNG PIN, QR join URL, and rotatable 256-bit SHA-256-hashed `projectorToken`.
+- Live Event Controller: Start Quiz, Close Question Now, Pause, Resume, Next Question, Reveal Top-5 Leaderboard, End Event, live answer stats, connected participant list, Open Projector Screen button, and CSV/JSON results export.
+
+B. Participant Mobile Interface (`/join`, `/play/:sessionId`):
+- Join via QR (`?pin=XXXXXX`) or 6-digit PIN + display name only (no permanent account/password/phone).
+- Waiting lobby, live question display, large mobile answer buttons, server clock-offset synced countdown (`serverNow - Date.now()`), submission confirmation, correct/incorrect feedback with points earned, cumulative score, rank, and final position.
+
+C. Projector / Event Display (`/projector/:sessionId?token=...`):
+- Full-screen dark cosmos interface with MY MiTRAA logo, reactive animated penguin mascot, large PIN + QR code, animated floating participant names in lobby, live question + countdown + optional image, live answer count, bar-chart distribution + green correct-answer reveal, high-contrast Top-5 leaderboard, and animated 1st/2nd/3rd winner podium with confetti.
+
+================================================================================
+4. REAL-TIME ENGINE, SCORING & PERFORMANCE
+================================================================================
+- Server-side scoring only (never trust client scores or timestamps):
+  `Score = round(BasePoints * (minRatio + (1 - minRatio) * (RemainingTimeMs / TotalTimeMs)))`
+  Incorrect or late submissions (`RemainingTimeMs <= 0`) earn `0`.
+- Deterministic tie-breaking:
+  1) Higher `totalScore`, 2) Lower cumulative `totalCorrectTimeMs`, 3) Higher `correctCount`, 4) `participantId`.
+  Encode in Redis `ZSET` using `totalScore * 1_000_000_000 + (999_999_999 - clampedTimeMs)`.
+- Atomic duplicate-answer prevention: Redis `SET ... NX EX` lock + PostgreSQL `UNIQUE (event_session_id, question_id, participant_id)`.
+- Never include `isCorrect` in `question:open` or `event:state` payloads before question closure.
+- Coalesce `PARTICIPANT_COUNT` broadcasts (150ms window) to prevent O(N^2) broadcast amplification on 300 simultaneous joins.
+- Socket.IO client transports `['websocket', 'polling']` with infinite reconnection and automatic state restoration.
+
+================================================================================
+5. NON-NEGOTIABLE SECURITY REQUIREMENTS
+================================================================================
+- Argon2id (`memoryCost: 65536, timeCost: 3, parallelism: 1`) for admin passwords; fail fast if `JWT_SECRET` < 32 chars in production.
+- `COOKIE_SECURE=auto` (or `true` behind HTTPS), `SameSite=Lax`, `HttpOnly`.
+- Rate limiting in NestJS (`@nestjs/throttler`) + Nginx (`JOIN_THROTTLE_LIMIT=400+` so 200-300 venue attendees behind 1 NAT IP can join, strict 15/min on `/api/auth/login`).
+- Parameterized SQL queries everywhere; HTML/control-char stripping on text inputs; URL allowlist (`http://`, `https://`, `/uploads/`); strict Host header regex (`^[a-zA-Z0-9.-]+(:\d{1,5})?$`); CSV formula-injection neutralization (`'=` prefixing).
+- WebSocket security: `maxHttpBufferSize: 16_384`, handshake auth for `participant` / `projector` / `host`, origin validation checking `CORS_ORIGINS` and scheme+host same-origin.
+- `MAX_PARTICIPANTS_PER_EVENT=500` capacity guard in `joinByPin`.
+- Redacted JSON structured logger + PostgreSQL `audit_logs` (never log passwords, tokens, cookies, or secrets).
+- Encrypted `pg_dump` backup & restore scripts (`scripts/backup.sh`, `scripts/restore.sh` using gzip + AES-256-CBC PBKDF2).
+- Verify `npm audit --omit=dev` has 0 vulnerabilities (patch `ws` if flagged).
+
+================================================================================
+6. KNOWN PITFALLS TO AVOID IN IMPLEMENTATION & DOCKER
+================================================================================
+1. NestJS DI in Vitest: Use `unplugin-swc` + `@swc/core` in `apps/api/vitest.config.ts` so `design:paramtypes` works. Use a singleton `initPromise` in `DatabaseService` so migrations complete before `AuthService.onModuleInit` runs.
+2. Test Adapters: Support `DB_DRIVER=memory` (`pg-mem` with `noAstCoverageCheck: true`) and `REDIS_DRIVER=memory` (`ioredis-mock`) ONLY for local tests/dev; production defaults to `postgres` and `redis`.
+3. PostgreSQL 16 least-privilege migrations: In `DatabaseService.runMigrations()`, run `SELECT version FROM schema_migrations` first and only run `CREATE TABLE IF NOT EXISTS schema_migrations` if missing (PostgreSQL 16 checks `CREATE` on `schema public` even when the table exists). In `db/init-roles.sh`, enforce LF line endings (`.gitattributes` `*.sh text eol=lf`), escape single quotes in `APP_DB_PASSWORD`, apply migrations as superuser, and grant privileges to `mitraa_quiz_app`.
+4. Dockerfiles:
+   - `apps/api/Dockerfile`: Copy `package.json`, `package-lock.json`, and all workspace `package.json` files into `runner` before `npm ci --omit=dev`; include `.dockerignore` (`node_modules`, `.env`, `dist`, `.git`, `backups`).
+   - `apps/web/Dockerfile`: Copy a custom `nginx-spa.conf` (`try_files $uri $uri/ /index.html;`) into `/etc/nginx/conf.d/default.conf` so deep links (`/join`, `/projector/...`, `/admin/...`) never 404.
+5. Nginx Proxy Headers: Use `proxy_set_header Host $http_host;` (NOT `$host`) in `nginx/nginx.conf` so non-standard ports like `:8080` are preserved in dynamic `joinUrl` QR generation (`PUBLIC_JOIN_BASE_URL=auto`).
+6. Admin Password Rotation: `ADMIN_BOOTSTRAP_PASSWORD` only seeds the first admin when `admins` is empty. To update an existing admin password on a running VM, NEVER use `psql -c` with `:'var'` (it doesn't interpolate); use Node + `argon2` + parameterized `pg` inside the `api` container.
+
+================================================================================
+7. DEPLOYMENT TARGET (HOSTINGER KVM VPS)
+================================================================================
+- Target: Ubuntu Hostinger KVM VPS (2 vCPU, 8 GB RAM, 100 GB NVMe), subdomain `quiz.mymitraa.com`.
+- Support two clean Docker Compose modes:
+  - Co-located mode (`docker-compose.yml` only, port `8080`, leaving existing port `80`/`443` services undisturbed): `APP_URL=http://quiz.mymitraa.com:8080`, `PUBLIC_JOIN_BASE_URL=http://quiz.mymitraa.com:8080`, `CORS_ORIGINS=http://quiz.mymitraa.com:8080`, `COOKIE_SECURE=false`.
+  - Standalone HTTPS mode (`docker-compose.yml` + `docker-compose.prod.yml` on `80`/`443` with Certbot certs in `./certs/`): `https://quiz.mymitraa.com`, `COOKIE_SECURE=true`.
+- Also ensure `apps/api/src/main.ts` binds `0.0.0.0`, sets `trust proxy`, and serves `apps/web/dist` with SPA fallback for single-port bare-metal runs.
+
+================================================================================
+8. REQUIRED TESTS & DELIVERABLES
+================================================================================
+- Unit, integration, Auth/RBAC, XSS/URL/CSV security, WebSocket lifecycle (speed scoring, duplicate/late rejection, no answer leak, podium), and frontend UI tests (`npm run build` and `npm test` must pass 100%).
+- Automated 300+ concurrent Socket.IO participant load test (`scripts/load-test.mjs` with `PARTICIPANTS=320`) verifying 100% answer acceptance and reporting actual latencies.
+- Documentation: `README.md`, `PROJECT_STATUS.md`, `ARCHITECTURE.md`, `SECURITY.md`, `TESTING.md`, `docs/API.md`, `docs/WEBSOCKET.md`, `docs/BACKUP_RECOVERY.md`, `.env.example` (no real secrets), and a downloadable PDF deployment/design guide.
